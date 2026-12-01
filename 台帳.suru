@@ -27,7 +27,8 @@
 「導出」 を 読み込んで 使う
 
 # A column: `主鍵列` (the auto-numbered primary key), `整数列`, `小数列`, `文字列列`, `バイト列列`, `真偽列`, `日時列` (a date and time, in UTC), `十進列` (an exact decimal, with the number of digits after the point), or `参照列` (an integer column that references another table's primary key). Each has the column name.
-表列 とは 列名 の 主鍵列 か 列名 の 整数列 か 列名 の 小数列 か 列名 の 文字列列 か 列名 の バイト列列 か 列名 の 真偽列 か 列名 の 日時列 か 列名 と 小数桁 の 十進列 か 列名 と 参照表名 と 参照列名 の 参照列
+表列 とは 列名 の 主鍵列 か 列名 の 整数列 か 列名 の 小数列 か 列名 の 文字列列 か 列名 の バイト列列 か 列名 の 真偽列 か 列名 の 日時列 か
+  列名 と 小数桁 の 十進列 か 列名 と 参照表名 と 参照列名 の 参照列
 # A table: its name, its columns, the function that turns a record into a row (a list of `DB値` in column order) and the function that turns a row back into a record.
 表定義 とは 表名 と 表列群 と 表行化 と 表組化 の 組
 
