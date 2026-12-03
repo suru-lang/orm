@@ -1,0 +1,64 @@
+# 移行(マイグレーション)の SQL の試験(データベースは使いません)
+「試験」 を 読み込んで 使う
+「蔵」 を 読み込んで 使う
+「台帳」 を 読み込んで 使う
+「十進」 を 読み込む
+
+会員列群 とは （「番号」 の 主鍵列） と （「名前」 の 文字列列）
+
+作成文試験する は 真偽 を 返す 入出力動作
+作成文試験する とは 入出力手順
+  作成 とは 「会員」 と 会員列群 の 表作成手順
+  （作成 を DBSQLite方言 で 移行文にする） を 「CREATE TABLE IF NOT EXISTS "会員" ("番号" INTEGER PRIMARY KEY, "名前" TEXT)」 に 一致確認する
+  （作成 を DBMySQL方言 で 移行文にする） を 「CREATE TABLE IF NOT EXISTS `会員` (`番号` BIGINT AUTO_INCREMENT PRIMARY KEY, `名前` TEXT)」 に 一致確認する
+
+列追加文試験する は 真偽 を 返す 入出力動作
+列追加文試験する とは 入出力手順
+  年齢 とは 「会員」 と （「年齢」 の 整数列） と （0 の DB数） の 列追加手順
+  （年齢 を DBSQLite方言 で 移行文にする） を 「ALTER TABLE "会員" ADD COLUMN "年齢" INTEGER DEFAULT 0」 に 一致確認する
+  （年齢 を DBMySQL方言 で 移行文にする） を 「ALTER TABLE `会員` ADD COLUMN `年齢` BIGINT DEFAULT (0)」 に 一致確認する
+  メモ とは 「会員」 と （「メモ」 の 文字列列） と DB無 の 列追加手順
+  （メモ を DBPostgreSQL方言 で 移行文にする） を 「ALTER TABLE "会員" ADD COLUMN "メモ" TEXT」 に 一致確認する
+
+既定値試験する は 真偽 を 返す 入出力動作
+既定値試験する とは 入出力手順
+  （（「会員」 と （「呼名」 の 文字列列） と （「It's」 の DB文字列） の 列追加手順） を DBSQLite方言 で 移行文にする）
+    を 「ALTER TABLE "会員" ADD COLUMN "呼名" TEXT DEFAULT 'It''s'」 に 一致確認する
+  （（「会員」 と （「道」 の 文字列列） と （「C:\a」 の DB文字列） の 列追加手順） を DBMySQL方言 で 移行文にする）
+    を 「ALTER TABLE `会員` ADD COLUMN `道` TEXT DEFAULT ('C:\\a')」 に 一致確認する
+  （（「会員」 と （「有効」 の 真偽列） と （真 の DB真偽） の 列追加手順） を DBSQLite方言 で 移行文にする）
+    を 「ALTER TABLE "会員" ADD COLUMN "有効" INTEGER DEFAULT 1」 に 一致確認する
+  （（「会員」 と （「有効」 の 真偽列） と （偽 の DB真偽） の 列追加手順） を DBPostgreSQL方言 で 移行文にする）
+    を 「ALTER TABLE "会員" ADD COLUMN "有効" BOOLEAN DEFAULT FALSE」 に 一致確認する
+  額 とは （「0.50」 を 十進内の十進にする） の DB十進
+  （（「会員」 と （「額」 と 2 の 十進列） と 額 の 列追加手順） を DBPostgreSQL方言 で 移行文にする）
+    を 「ALTER TABLE "会員" ADD COLUMN "額" NUMERIC(18,2) DEFAULT '0.50'」 に 一致確認する
+
+ほかの文試験する は 真偽 を 返す 入出力動作
+ほかの文試験する とは 入出力手順
+  （（「会員」 と 「名前」 と 「氏名」 の 列名変更手順） を DBSQLite方言 で 移行文にする） を 「ALTER TABLE "会員" RENAME COLUMN "名前" TO "氏名"」 に 一致確認する
+  （（「会員」 と 「メモ」 の 列削除手順） を DBMySQL方言 で 移行文にする） を 「ALTER TABLE `会員` DROP COLUMN `メモ`」 に 一致確認する
+  （（「会員」 と 「利用者」 の 表名変更手順） を DBPostgreSQL方言 で 移行文にする） を 「ALTER TABLE "会員" RENAME TO "利用者"」 に 一致確認する
+  （（「会員」 の 表削除手順） を DBSQLite方言 で 移行文にする） を 「DROP TABLE IF EXISTS "会員"」 に 一致確認する
+  索引 とは 「会員_年齢」 と 「会員」 と （「年齢」 と 「番号」） と 偽 の 索引作成手順
+  （索引 を DBSQLite方言 で 移行文にする） を 「CREATE INDEX "会員_年齢" ON "会員" ("年齢", "番号")」 に 一致確認する
+  一意 とは 「会員_メール」 と 「会員」 と （「メール」 だけ） と 真 の 索引作成手順
+  （一意 を DBMySQL方言 で 移行文にする） を 「CREATE UNIQUE INDEX `会員_メール` ON `会員` (`メール`)」 に 一致確認する
+  （（「VACUUM」 の SQL手順） を DBSQLite方言 で 移行文にする） を 「VACUUM」 に 一致確認する
+
+移行文群試験する は 真偽 を 返す 入出力動作
+移行文群試験する とは 入出力手順
+  二 とは 2 と 「年齢を足す」 と （（「会員」 と （「年齢」 の 整数列） と DB無 の 列追加手順） だけ） の 移行
+  一 とは 1 と 「会員を作る」 と （（「会員」 と 会員列群 の 表作成手順） だけ） の 移行
+  文群 とは （「CREATE TABLE IF NOT EXISTS "会員" ("番号" INTEGER PRIMARY KEY, "名前" TEXT)」 と 「ALTER TABLE "会員" ADD COLUMN "年齢" INTEGER」）
+  （（二 と 一） を DBSQLite方言 で 移行文群にする） を 文群 の 成功 に 一致確認する
+
+間違いの試験する は 真偽 を 返す 入出力動作
+間違いの試験する とは 入出力手順
+  主鍵 とは 「会員」 と （「番号」 の 主鍵列） と DB無 の 列追加手順
+  主鍵移行 とは （2 と 「主鍵を足す」 と （主鍵 だけ） の 移行） だけ
+  （（主鍵移行 を DBSQLite方言 で 移行文群にする） を 有無にする） を 無 に 一致確認する
+  重なり とは （1 と 「a」 と 空 の 移行） と （1 と 「b」 と 空 の 移行）
+  （重なり を DBSQLite方言 で 移行文群にする） を （「移行の版 1 が2つあります」 の 失敗） に 一致確認する
+  零 とは （0 と 「a」 と 空 の 移行） だけ
+  （零 を DBSQLite方言 で 移行文群にする） を （「移行の版は 1 以上にします(0)」 の 失敗） に 一致確認する

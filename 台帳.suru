@@ -22,9 +22,15 @@
 # Queries (`表照会`): `条件 を 照会にして 「年齢」 で 降順並べして 10 で 上限付けして 20 で 開始付けする`.
 #
 # The functions that end in `文にする` give the SQL without running it, for the dialect of the database (`db の DB方言値`).
+#
+# Migrations (`移行`): write each change of the tables as a version with its steps (`表作成手順`, `列追加手順`, `列名変更手順`, `列削除手順`, `表名変更手順`, `表削除手順`, `索引作成手順`, `SQL手順`),
+# and `移行群 を db に 表移行する` applies the versions the database does not have yet, keeping them in the table 「台帳移行」.
 「標準」 を 読み込んで 使う
 「蔵」 を 読み込んで 使う
 「導出」 を 読み込んで 使う
+「時間」 を 読み込む
+「十進」 を 読み込む
+「ハッシュ」 を 読み込む
 
 # A column: `主鍵列` (the auto-numbered primary key), `整数列`, `小数列`, `文字列列`, `バイト列列`, `真偽列`, `日時列` (a date and time, in UTC), `十進列` (an exact decimal, with the number of digits after the point), or `参照列` (an integer column that references another table's primary key). Each has the column name.
 表列 とは 列名 の 主鍵列 か 列名 の 整数列 か 列名 の 小数列 か 列名 の 文字列列 か 列名 の バイト列列 か 列名 の 真偽列 か 列名 の 日時列 か
@@ -346,6 +352,149 @@ t から c を db で 表条件削除する とは
 表定義 から 文字列 で 数 を DB接続 に 表関連取得する は 甲 の リスト を 返す 入出力動作
 t から 列 で 番号 を db に 表関連取得する とは t から （列 と （番号 の DB数） の 等号条件） を db で 表条件検索する
 
+# --- 移行(マイグレーション) ---
+
+# A step of a migration:
+# `表作成手順` (CREATE TABLE IF NOT EXISTS with the columns), `列追加手順` (ADD COLUMN, with a default value for the rows already there, or `DB無` for none),
+# `列名変更手順` (RENAME COLUMN), `列削除手順` (DROP COLUMN), `表名変更手順` (RENAME TO), `表削除手順` (DROP TABLE IF EXISTS),
+# `索引作成手順` (CREATE INDEX, or CREATE UNIQUE INDEX when the last value is 真) or `SQL手順` (any SQL).
+移行手順 とは 作成表名 と 作成列群 の 表作成手順
+  か 追加表名 と 追加列 と 追加既定値 の 列追加手順
+  か 変更表名 と 旧列名 と 新列名 の 列名変更手順
+  か 削除表名 と 削除列名 の 列削除手順
+  か 旧表名 と 新表名 の 表名変更手順
+  か 消去表名 の 表削除手順
+  か 索引名 と 索引表名 と 索引列名群 と 索引一意 の 索引作成手順
+  か 手順文 の SQL手順
+# A migration: its version (1 or more), a short name and its steps. Each version is applied once, in the order of the versions.
+移行 とは 移行版 と 移行名 と 移行手順群 の 組
+
+# The table that keeps the applied versions.
+移行記録表名 は 文字列
+移行記録表名 とは 「台帳移行」
+
+# A default value as SQL: numbers as they are, strings in 「'」 (and a 「'」 inside doubled), truth values as 1/0 in SQLite and TRUE/FALSE elsewhere.
+# MySQL cannot give TEXT and BLOB columns a plain default, so the value goes in parentheses there (an expression default, MySQL 8.0.13 or later).
+DB値 を DB方言 で 既定値文にする は 文字列
+v を 方言 で 既定値文にする とは もし 方言 の DB方言名 = 「MySQL」 ならば 「(」 + 値文 + 「)」 そうでなければ 値文
+ただし 値文 とは v を 方言 で 既定値字句にする
+
+DB値 を DB方言 で 既定値字句にする は 文字列
+DB無 を 方言 で 既定値字句にする とは 「NULL」
+（n の DB数） を 方言 で 既定値字句にする とは n を 文字列化する
+（d の DB十進） を 方言 で 既定値字句にする とは 「'」 + （d を 十進内の十進文字列にする） + 「'」
+（s の DB文字列） を 方言 で 既定値字句にする とは s を 方言 で 文字列字句にする
+（b の DBバイト列） を 方言 で 既定値字句にする とは
+  もし 方言 の DB方言名 = 「PostgreSQL」 ならば 「'\x」 + 十六 + 「'」 そうでなければ 「X'」 + 十六 + 「'」
+ただし 十六 とは b を ハッシュ内の十六進表記にする
+（x の DB真偽） を 方言 で 既定値字句にする とは
+  もし 方言 の DB真偽型 = 「INTEGER」 ならば （もし x ならば 「1」 そうでなければ 「0」） そうでなければ （もし x ならば 「TRUE」 そうでなければ 「FALSE」）
+
+# MySQL は既定で「\」も退避の字なので、2つに重ねる
+文字列 を DB方言 で 文字列字句にする は 文字列
+s を 方言 で 文字列字句にする とは 「'」 + 中 + 「'」
+ただし 一重 とは s を 「'」 から 「''」 へ 置換する
+ただし 中 とは もし 方言 の DB方言名 = 「MySQL」 ならば 一重 を 「\」 から 「\\」 へ 置換する そうでなければ 一重
+
+# The SQL of a step for the dialect.
+移行手順 を DB方言 で 移行文にする は 文字列
+（名 と 列群 の 表作成手順） を 方言 で 移行文にする とは
+  宣言群 とは 列群 を （c を 受け取って c を 方言 で 列宣言にする を 返すこと） で 写像する
+  「CREATE TABLE IF NOT EXISTS 」 + （名 を 方言 で DB名囲みする） + 「 (」 + （宣言群 を 「, 」 で 結合する） + 「)」
+（名 と c と 既定 の 列追加手順） を 方言 で 移行文にする とは
+  「ALTER TABLE 」 + （名 を 方言 で DB名囲みする） + 「 ADD COLUMN 」 + （c を 方言 で 列宣言にする） + 既定句
+ただし 既定句 とは もし 既定 = DB無 ならば 「」 そうでなければ 「 DEFAULT 」 + （既定 を 方言 で 既定値文にする）
+（名 と 旧 と 新 の 列名変更手順） を 方言 で 移行文にする とは
+  「ALTER TABLE 」 + （名 を 方言 で DB名囲みする） + 「 RENAME COLUMN 」 + （旧 を 方言 で DB名囲みする） + 「 TO 」 + （新 を 方言 で DB名囲みする）
+（名 と 列 の 列削除手順） を 方言 で 移行文にする とは 「ALTER TABLE 」 + （名 を 方言 で DB名囲みする） + 「 DROP COLUMN 」 + （列 を 方言 で DB名囲みする）
+（旧 と 新 の 表名変更手順） を 方言 で 移行文にする とは 「ALTER TABLE 」 + （旧 を 方言 で DB名囲みする） + 「 RENAME TO 」 + （新 を 方言 で DB名囲みする）
+（名 の 表削除手順） を 方言 で 移行文にする とは 「DROP TABLE IF EXISTS 」 + （名 を 方言 で DB名囲みする）
+（索引 と 名 と 列名群 と 一意 の 索引作成手順） を 方言 で 移行文にする とは
+  囲群 とは 列名群 を （n を 受け取って n を 方言 で DB名囲みする を 返すこと） で 写像する
+  頭 とは もし 一意 ならば 「CREATE UNIQUE INDEX 」 そうでなければ 「CREATE INDEX 」
+  頭 + （索引 を 方言 で DB名囲みする） + 「 ON 」 + （名 を 方言 で DB名囲みする） + 「 (」 + （囲群 を 「, 」 で 結合する） + 「)」
+（文 の SQL手順） を 方言 で 移行文にする とは 文
+
+表列 が 主鍵列である は 真偽
+（n の 主鍵列） が 主鍵列である とは 真
+c が 主鍵列である とは 偽
+
+# All the SQL of the migrations for the dialect, in the order of the versions (to look at before applying; the version table is not included).
+# It is a 失敗 when a version is less than 1, when two migrations have the same version, or when a step adds a primary key column to a table that is already there.
+移行 の リスト を DB方言 で 移行文群にする は （文字列 の リスト と 文字列） の 成否
+移行群 を 方言 で 移行文群にする とは
+  並び とは 移行群 を 移行群検査した 中身
+  （並び を 一移行文群にすること で 写像して 連結する） の 成功
+ただし m を 一移行文群にする とは （m の 移行手順群） を （s を 受け取って s を 方言 で 移行文にする を 返すこと） で 写像する
+
+# 版の順に並べる。版が 1 より小さいとき・同じ版が2つあるとき・ある表に主鍵の列を足すときは失敗
+移行 の リスト を 移行群検査する は （移行 の リスト と 文字列） の 成否
+移行群 を 移行群検査する とは
+  もし 小群 != 空 ならば （「移行の版は 1 以上にします(」 + （（小群 の 先頭） の 移行版 を 文字列化する） + 「)」） の 失敗
+  そうでなければ もし 重群 != 空 ならば （「移行の版 」 + （（重群 の 先頭） を 文字列化する） + 「 が2つあります」） の 失敗
+  そうでなければ もし 主群 != 空 ならば （「移行の版 」 + （（主群 の 先頭） の 移行版 を 文字列化する） + 「 で主鍵の列を足しています(主鍵の列は表作成手順に書きます)」） の 失敗
+  そうでなければ 並び の 成功
+ただし 並び とは 移行群 を （m を 受け取って m の 移行版 を 返すこと） で 基準整列する
+ただし 版群 とは 並び を （m を 受け取って m の 移行版 を 返すこと） で 写像する
+ただし 小群 とは 移行群 から （m を 受け取って （m の 移行版） < 1 を 返すこと） で 選別する
+ただし 重群 とは （2 から 版群 の 長さ を 範囲にする） を 重なる版にすること で 写像して 連結する
+ただし i を 重なる版にする とは もし （版群 から i を 番目取得する） = （版群 から （i - 1） を 番目取得する） ならば （版群 から i を 番目取得する） だけ そうでなければ 空
+ただし 主群 とは 並び から 主鍵追加有りであること で 選別する
+ただし m が 主鍵追加有りである とは （（m の 移行手順群） から 主鍵追加手順であること で 選別する） != 空
+
+移行手順 が 主鍵追加手順である は 真偽
+（名 と c と 既定 の 列追加手順） が 主鍵追加手順である とは c が 主鍵列である
+s が 主鍵追加手順である とは 偽
+
+# The CREATE TABLE IF NOT EXISTS statement of the version table (版, 名前 and 適用時刻 in UTC).
+DB方言 で 移行記録表作成文にする は 文字列
+方言 で 移行記録表作成文にする とは
+  列群 とは （「版」 を 方言 で DB名囲みする） + 「 」 + （方言 の DB整数型） + 「 PRIMARY KEY, 」 +
+    （「名前」 を 方言 で DB名囲みする） + 「 」 + （方言 の DB文字列型） + 「, 」 +
+    （「適用時刻」 を 方言 で DB名囲みする） + 「 」 + （方言 の DB日時型）
+  「CREATE TABLE IF NOT EXISTS 」 + （移行記録表名 を 方言 で DB名囲みする） + 「 (」 + 列群 + 「)」
+
+# 版の表を(なければ作って)、記録した版の一覧を取る
+DB接続 から 適用済版取得する は 数 の リスト を 返す 入出力動作
+db から 適用済版取得する とは 入出力手順
+  方言 とは db の DB方言値
+  db に （方言 で 移行記録表作成文にする） を DB実行する
+  文 とは 「SELECT 」 + （「版」 を 方言 で DB名囲みする） + 「 FROM 」 + （移行記録表名 を 方言 で DB名囲みする）
+  行群 とは db に 文 を DB問合した 結果
+  （行群 を （行 を 受け取って 行 の 先頭 を DB数取出する を 返すこと） で 写像する） を 結果にする
+
+# The largest version applied to the database, or 0 when none is (the version table 「台帳移行」 is made when it is not there).
+DB接続 から 移行版取得する は 数 を 返す 入出力動作
+db から 移行版取得する とは 入出力手順
+  版群 とは db から 適用済版取得した 結果
+  （版群 を 0 から （a と b を 受け取って もし a > b ならば a そうでなければ b を 返すこと） で 畳み込みする） を 結果にする
+
+# Applies the migrations that are not applied yet, in the order of the versions, and gives how many were applied.
+# It fails before touching the database when the migrations are wrong (see `移行文群にする`).
+# Each migration runs in a transaction with the record of its version, so a failed one is rolled back and is tried again next time
+# (MySQL commits each CREATE, ALTER and DROP at once, so there only the steps before the failed one stay).
+移行 の リスト を DB接続 に 表移行する は 数 を 返す 入出力動作
+移行群 を db に 表移行する とは
+  もし （移行群 を 移行群検査する） が
+    並び の 成功 ならば 並び を db に 未適用移行する
+    e の 失敗 ならば e を 失敗する
+
+移行 の リスト を DB接続 に 未適用移行する は 数 を 返す 入出力動作
+並び を db に 未適用移行する とは 入出力手順
+  済群 とは db から 適用済版取得した 結果
+  未群 とは 並び から （m を 受け取って （済群 が （m の 移行版） を 含有である） = 偽 を 返すこと） で 選別する
+  （未群 を （m を 受け取って db で （db に m を 一移行実行する） を DB取引する を 返すこと） で 写像する） を 実行する
+  （未群 の 長さ） を 結果にする
+
+DB接続 に 移行 を 一移行実行する は 数 を 返す 入出力動作
+db に m を 一移行実行する とは 入出力手順
+  方言 とは db の DB方言値
+  （（m の 移行手順群） を （s を 受け取って db に （s を 方言 で 移行文にする） を DB実行する を 返すこと） で 写像する） を 実行する
+  今 とは 時間内の現在日時取得した 結果
+  名群 とは （「版」 と 「名前」 と 「適用時刻」） を （n を 受け取って n を 方言 で DB名囲みする を 返すこと） で 写像する
+  文 とは 「INSERT INTO 」 + （移行記録表名 を 方言 で DB名囲みする） + 「 (」 + （名群 を 「, 」 で 結合する） + 「) VALUES (?, ?, ?)」
+  db に 文 を （（m の 移行版 の DB数） と （m の 移行名 の DB文字列） と （今 を DB日時にする）） で DB差込実行する
+
 # --- 導出【表】(suru#192): 「会員 は 【表】 を 導出する」で 会員行化する・会員組化する・会員表 を作る ---
 # 型は形が1つの組で、フィールドの型を書きます(会員 とは 番号 は 数 で 名前 は 文字列 で 年齢 は 数 の 組)。
 # 最初のフィールドは主鍵(主鍵列)の 数、ほかは 数(整数列)・文字列・バイト列・真偽・日時(日時列)・十進(小数点の後 2 桁の十進列) です。
@@ -434,4 +583,6 @@ xs を 導一覧式にする とは もし xs の 長さ = 1 ならば 「（」
 列型にする と 列宣言にする と 列囲みする と 表名囲みする と 主鍵囲みする と 列名群囲みする と 値列名群囲みする と 問符群にする と 行値群にする と
   組値にする と 新主鍵である と 挿入保存する と 番号挿入する と 返却句挿入する と 直後番号挿入する と 更新保存する と 比較句にする と 連言句にする と
   並び文にする と 照会句にする と 表欄群導出する と 導鉤囲する と 導列名にする と 日時型名である と 十進型名である と 導十進桁 と 導包名にする と 導取出名にする と 導包式にする と 導取出式にする と
-  導列式にする と 導一覧式にする と 導表文にする は 非公開とする
+  導列式にする と 導一覧式にする と 導表文にする と
+  既定値文にする と 既定値字句にする と 文字列字句にする と 主鍵列である と 主鍵追加手順である と 移行群検査する と
+  移行記録表作成文にする と 適用済版取得する と 未適用移行する と 一移行実行する は 非公開とする
