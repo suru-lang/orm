@@ -87,6 +87,39 @@ kumu 実行 -- 表.台帳 表定義.suru      # or: suru 生成.suru 表.台帳 
 
 表定義.suru has `利用者 とは 番号 と 名前 と 年齢 と 会員 の 組`, `利用者行化する`, `利用者組化する` and `利用者表` (and the same for 注文); load it with `「表定義」 を 読み込んで 使う`. Do not edit it by hand: change the `.台帳` file and make it again.
 
+## Migrations
+
+A table changes as the program grows. Write each change as a `移行` (a version from 1, a short name and its steps), keep all of them in the program, and `移行群 を db に 表移行する` applies the ones that the database does not have yet, in the order of the versions:
+
+```
+「蔵」 を 読み込んで 使う
+「台帳」 を 読み込んで 使う
+「SQLite」 を 読み込んで 使う
+「標準」 を 読み込んで 使う
+
+会員列群 とは （「番号」 の 主鍵列） と （「名前」 の 文字列列）
+
+移行群 は 移行 の リスト
+移行群 とは 会員作成 と 年齢追加 と 氏名変更
+ただし 会員作成 とは 1 と 「会員を作る」 と （（「会員」 と 会員列群 の 表作成手順） だけ） の 移行
+ただし 年齢追加 とは 2 と 「年齢を足す」 と （年齢列 と 年齢索引） の 移行
+ただし 年齢列 とは 「会員」 と （「年齢」 の 整数列） と （0 の DB数） の 列追加手順
+ただし 年齢索引 とは 「会員_年齢」 と 「会員」 と （「年齢」 だけ） と 偽 の 索引作成手順
+ただし 氏名変更 とは 3 と 「名前を氏名にする」 と （（「会員」 と 「名前」 と 「氏名」 の 列名変更手順） だけ） の 移行
+
+主処理する とは 入出力手順
+  db とは 「会員.db」 を SQLite駆動 で DB開封した 結果
+  数 とは 移行群 を db に 表移行した 結果
+  （「移行を 」 + （数 を 文字列化する） + 「つ当てました。今の版は 」 + （（db から 移行版取得した 結果） を 文字列化する） + 「 です」） を 表示する
+  db を DB閉鎖する
+
+主処理する
+```
+
+The first run applies the three migrations and a second run applies none. The versions applied are kept in the table `台帳移行` (版, 名前 and 適用時刻 in UTC). `移行群 を 方言 で 移行文群にする` gives the SQL without running it.
+
+The steps are `表作成手順` (CREATE TABLE IF NOT EXISTS), `列追加手順` (ADD COLUMN with a default for the rows already there, or `DB無`), `列名変更手順`, `列削除手順`, `表名変更手順`, `表削除手順`, `索引作成手順` (真 at the end for a UNIQUE index) and `SQL手順` (any SQL).
+
 ## Decisions
 
 1. **A table definition is a record.** `表定義` is the table name, the columns, and two functions: one that turns a record into a row (a list of `DB値` in column order) and one that turns a row back into a record. The language is not changed for this. They can also be made from one line with 台帳生成 (see Writing tables in one line).
@@ -105,6 +138,7 @@ kumu 実行 -- 表.台帳 表定義.suru      # or: suru 生成.suru 表.台帳 
 14. **【表】 derives from the record's field types.** The type must have one form and no type parameters (`甲` …). The first field is the primary key and must be `数` (`主鍵列`). The other fields can be `数` (`整数列`), `文字列`, `バイト列`, `真偽`, `日時` (`日時列`) and `十進` (`十進列` with 2 digits after the point). Other field types, several forms and type parameters are reported when the file is read (「「f2」の型「小数」は【表】の列にできません…」). The table's name is the type's name, and the definition is named with 「表」 added (`会員表`). The deriver is `表導出する` in 台帳.suru (suru-lang/suru#192).
 15. **Date and time columns.** `「作成」 の 日時列` is a column for a `日時` of 「時間」. Its type is `DB日時型` of the dialect: TEXT in SQLite, TIMESTAMP in PostgreSQL and DATETIME in MySQL. The row function puts the value in with `DB日時にする` of 「蔵」, which writes it in UTC without a time zone, like `「2026-11-29 01:00:00」`. The record function takes it out with `値群 から 3 を 番目日時取出する`, which gives a `日時` in UTC. A record with a `日時` field can use 【表】 (`作成 は 日時`), but the file must load 「時間」 to name the type. The same moment comes back whatever the time zone of the database, and conditions such as `「作成 < ?」` compare correctly because every value has the same form. This needs 「蔵」 0.2.0 or later (suru-lang/db#5) and a core that has `国際書式読取する` (the version after 0.13.2).
 16. **Decimal columns.** `「値段」 と 2 の 十進列` is a column for an exact `十進` of 「十進」, with 2 digits after the decimal point. Its type is `DB十進型にする` of 「蔵」: `NUMERIC(18,2)` in PostgreSQL, `DECIMAL(18,2)` in MySQL and TEXT in SQLite, which keeps the digits as they are. The row function puts the value in with `DB十進にする`, which drivers send as its digits, and the record function takes it out with `値群 から 3 を 番目十進取出する`, so amounts of money never go through a double. In 【表】 a `十進` field (`値段 は 十進`, in a file that loads 「十進」) is a `十進列` with 2 digits after the point; write the table definition by hand for another number of digits. PostgreSQL and MySQL round a value with more digits after the point to the column's digits, and give back the column's digits (「1234.5」 comes back as 「1234.50」), so compare amounts with `十進等価である` rather than `=`. This needs 「蔵」 0.3.0 or later, drivers that know `DB十進` (sqlite 0.5.0, postgresql 0.3.0 and mysql 0.3.0 or later) and a core with 「十進」 (the version after 0.14.0).
+17. **Migrations.** A `移行` is a version, a name and a list of `移行手順`. `表移行する` makes the table `台帳移行` when it is not there, reads the versions already applied, and applies the others in the order of the versions; each one runs in a transaction (`DB取引する` of 「蔵」) together with the INSERT of its version, so a failed migration is rolled back and is tried again next time. MySQL commits each CREATE, ALTER and DROP at once, so there the steps before the failed one stay; keep one change per migration there. It gives the number of migrations applied, and `db から 移行版取得する` gives the largest version applied (0 when none). A version below 1, the same version twice, and adding a `主鍵列` to a table that is already there are reported before anything runs (`移行文群にする` gives them as a `失敗`, `表移行する` fails). Write the columns of `表作成手順` as they were at that version, not from the table definition of today: a new database runs every migration from 1, so a column added later must not be in the first one. A default value goes into the SQL text (strings in 「'」 with 「'」 doubled, and 「\\」 doubled for MySQL), because DDL has no 「?」; MySQL gets it in parentheses, as TEXT columns there have no plain default (MySQL 8.0.13 or later). Renaming and dropping columns need SQLite 3.25 and 3.35 or later. In MySQL an index on a TEXT column needs a length, so write that one as a `SQL手順`.
 
 ## API documentation
 
@@ -125,13 +159,13 @@ kumu 点検
 (cd 生成 && kumu 試験)   # 台帳生成
 ```
 
-[結合試験/](結合試験/) runs the same tests (save, update, get, search, conditions, ordering and limits, relations, delete, rollback) on real databases: `kumu 試験` in 結合試験/SQLite, 結合試験/PostgreSQL (`PGHOST` etc.) and 結合試験/MySQL (`MYSQL_HOST` etc.). The shared test body is 結合試験/共通/台帳共通試験.suru.
+[結合試験/](結合試験/) runs the same tests (save, update, get, search, conditions, ordering and limits, relations, delete, rollback, migrations) on real databases: `kumu 試験` in 結合試験/SQLite, 結合試験/PostgreSQL (`PGHOST` etc.) and 結合試験/MySQL (`MYSQL_HOST` etc.). The shared test body is 結合試験/共通/台帳共通試験.suru.
 
 ## Future work
 
 - Fetching the children together with the parents in one query (JOIN), and many-to-many through a join table
 - In 台帳生成: a table name different from the record's name, columns that can be NULL (`有無`)
-- Migrations (adding columns)
+- Migrations: making the steps from the difference between a table definition and the database, and steps to undo a migration
 - In 【表】: references (`参照列`), `小数` columns and columns that can be NULL
 
 ## License
