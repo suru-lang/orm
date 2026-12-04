@@ -87,6 +87,8 @@ kumu 実行 -- 表.台帳 表定義.suru      # or: suru 生成.suru 表.台帳 
 
 表定義.suru has `利用者 とは 番号 と 名前 と 年齢 と 会員 の 組`, `利用者行化する`, `利用者組化する` and `利用者表` (and the same for 注文); load it with `「表定義」 を 読み込んで 使う`. Do not edit it by hand: change the `.台帳` file and make it again.
 
+The table name is the record's name. To use another one (for example an existing table), add `で 表名 は items` at the end of the line: `品目 とは 番号 は 主鍵 と 品目名 は 文字列 の 台帳組 で 表名 は items` makes `品目表` for the table `items`.
+
 ## Migrations
 
 A table changes as the program grows. Write each change as a `移行` (a version from 1, a short name and its steps), keep all of them in the program, and `移行群 を db に 表移行する` applies the ones that the database does not have yet, in the order of the versions:
@@ -141,6 +143,7 @@ The steps are `表作成手順` (CREATE TABLE IF NOT EXISTS), `列追加手順` 
 17. **Migrations.** A `移行` is a version, a name and a list of `移行手順`. `表移行する` makes the table `台帳移行` when it is not there, reads the versions already applied, and applies the others in the order of the versions; each one runs in a transaction (`DB取引する` of 「蔵」) together with the INSERT of its version, so a failed migration is rolled back and is tried again next time. MySQL commits each CREATE, ALTER and DROP at once, so there the steps before the failed one stay; keep one change per migration there. It gives the number of migrations applied, and `db から 移行版取得する` gives the largest version applied (0 when none). A version below 1, the same version twice, and adding a `主鍵列` to a table that is already there are reported before anything runs (`移行文群にする` gives them as a `失敗`, `表移行する` fails). Write the columns of `表作成手順` as they were at that version, not from the table definition of today: a new database runs every migration from 1, so a column added later must not be in the first one. A default value goes into the SQL text (strings in 「'」 with 「'」 doubled, and 「\\」 doubled for MySQL), because DDL has no 「?」; MySQL gets it in parentheses, as TEXT columns there have no plain default (MySQL 8.0.13 or later). Renaming and dropping columns need SQLite 3.25 and 3.35 or later. In MySQL an index on a TEXT column needs a length, so write that one as a `SQL手順`.
 18. **Columns that can be NULL.** A field of type `甲 の 有無` is a column that can be NULL: `無` goes in as NULL (`DB無`) and NULL comes back as `無`. In 【表】, write `年齢 は 数 の 有無`, and in 台帳生成 `年齢 は 整数 の 有無` (also `文字列 の 有無`, `バイト列 の 有無`, `真偽 の 有無`, `日時 の 有無` and `十進 の 有無`); the column type is that of the type inside, and the primary key cannot be one. By hand, the row function makes the value with `（m の 年齢） を （n を 受け取って n の DB数 を 返すこと） で 写像して 有無DB値にする` (`有無DB値にする` gives `DB無` for `無`), and the record function takes it out with `（値群 から 3 を 番目有無取出する） を DB数取出すること で 写像する` (`番目有無取出する` gives `無` for NULL and the `DB値` in `有` otherwise). Find rows with NULL with `「年齢」 の 無値条件`. This also fits migrations: a column added with `DB無` as the default is NULL in the rows already there, so give its field the type `… の 有無`.
 19. **Children of many parents at once (avoiding N+1).** `子表 から 「利用者番号」 で 番号群 を db に 表関連一括取得する` gives, with one query (`WHERE 利用者番号 IN (...)`), a list of children for each number in `番号群`: the lists are in the order of `番号群`, each in primary key order, and a parent with no children gets `空`. Calling `表関連取得する` once per parent runs one query per parent (the N+1 problem); this runs one. An empty `番号群` gives `空` without matching any row.
+20. **Table names in 台帳生成.** A line of a `.台帳` file can end with `で 表名 は 名前` to give the table a name different from the record's (the record stays `品目` and the table definition `品目表`; `表 の 参照` to it still uses the record's name). Without it, the table name is the record's name, as before. The name is one word, written as it is (no 「」).
 
 ## API documentation
 
@@ -166,7 +169,6 @@ kumu 点検
 ## Future work
 
 - Fetching the children together with the parents in one query (JOIN), and many-to-many through a join table
-- In 台帳生成: a table name different from the record's name
 - Migrations: making the steps from the difference between a table definition and the database, and steps to undo a migration
 - In 【表】: references (`参照列`) and `小数` columns
 
