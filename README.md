@@ -144,6 +144,7 @@ The steps are `表作成手順` (CREATE TABLE IF NOT EXISTS), `列追加手順` 
 18. **Columns that can be NULL.** A field of type `甲 の 有無` is a column that can be NULL: `無` goes in as NULL (`DB無`) and NULL comes back as `無`. In 【表】, write `年齢 は 数 の 有無`, and in 台帳生成 `年齢 は 整数 の 有無` (also `文字列 の 有無`, `バイト列 の 有無`, `真偽 の 有無`, `日時 の 有無` and `十進 の 有無`); the column type is that of the type inside, and the primary key cannot be one. By hand, the row function makes the value with `（m の 年齢） を （n を 受け取って n の DB数 を 返すこと） で 写像して 有無DB値にする` (`有無DB値にする` gives `DB無` for `無`), and the record function takes it out with `（値群 から 3 を 番目有無取出する） を DB数取出すること で 写像する` (`番目有無取出する` gives `無` for NULL and the `DB値` in `有` otherwise). Find rows with NULL with `「年齢」 の 無値条件`. This also fits migrations: a column added with `DB無` as the default is NULL in the rows already there, so give its field the type `… の 有無`.
 19. **Children of many parents at once (avoiding N+1).** `子表 から 「利用者番号」 で 番号群 を db に 表関連一括取得する` gives, with one query (`WHERE 利用者番号 IN (...)`), a list of children for each number in `番号群`: the lists are in the order of `番号群`, each in primary key order, and a parent with no children gets `空`. Calling `表関連取得する` once per parent runs one query per parent (the N+1 problem); this runs one. An empty `番号群` gives `空` without matching any row.
 20. **Table names in 台帳生成.** A line of a `.台帳` file can end with `で 表名 は 名前` to give the table a name different from the record's (the record stays `品目` and the table definition `品目表`; `表 の 参照` to it still uses the record's name). Without it, the table name is the record's name, as before. The name is one word, written as it is (no 「」).
+21. **Many to many through a join table.** Make the join table as an ordinary table with two `参照列` (in 台帳生成: `受講 とは 番号 は 主鍵 と 受講者番号 は 利用者 の 参照 と 受講講座番号 は 講座 の 参照 の 台帳組`) and link two records by saving a row of it. `「受講」 と 「受講者番号」 と 「受講講座番号」 の 中間経路` is the path from a 利用者 to the 講座; `講座表 から 経路 で 番号 を db に 表多対多取得する` gives the 講座 linked to the 利用者 with that number, in primary key order, with one query (`WHERE 番号 IN (SELECT 受講講座番号 FROM 受講 WHERE 受講者番号 = ?)`). Swap the two columns of the path for the other direction. Unlink by deleting the row (`表条件削除する`).
 
 ## API documentation
 
@@ -168,7 +169,7 @@ kumu 点検
 
 ## Future work
 
-- Fetching the children together with the parents in one query (JOIN), and many-to-many through a join table
+- Fetching the children together with the parents in one query (JOIN)
 - Migrations: making the steps from the difference between a table definition and the database, and steps to undo a migration
 - In 【表】: references (`参照列`) and `小数` columns
 
