@@ -378,6 +378,18 @@ t から 列 で 番号群 を db に 表関連一括取得する とは 入出�
   合う群 とは 行群 から （行 を 受け取って （行 から 位置 を 番目数取出する） = n を 返すこと） で 選別する
   合う群 を （行 を 受け取って t で 行 を 組値にする を 返すこと） で 写像する
 
+# A path through a join table for many to many: the name of the join table, its column for this side and its column for the other side (as in `「会員科目」 と 「会員番号」 と 「科目番号」 の 中間経路`).
+中間経路 とは 中間表名 と 中間自列 と 中間相手列 の 組
+
+# The records of t linked to the number 番号 through the join table of 経路, in the order of t's primary key (many to many, one query with a subquery).
+表定義 から 中間経路 で 数 を DB接続 に 表多対多取得する は 甲 の リスト を 返す 入出力動作
+t から 経路 で 番号 を db に 表多対多取得する とは 入出力手順
+  方言 とは db の DB方言値
+  内 とは 「SELECT 」 + （（経路 の 中間相手列） を 方言 で DB名囲みする） + 「 FROM 」 + （（経路 の 中間表名） を 方言 で DB名囲みする） + 「 WHERE 」 + （（経路 の 中間自列） を 方言 で DB名囲みする） + 「 = ?」
+  文 とは （t を 方言 で 表選択文にする） + 「 WHERE 」 + （t を 方言 で 主鍵囲みする） + 「 IN (」 + 内 + 「) ORDER BY 」 + （t を 方言 で 主鍵囲みする）
+  行群 とは db に 文 を （（番号 の DB数） を 空 に 挿入する） で DB差込問合した 結果
+  （行群 を （行 を 受け取って t で 行 を 組値にする を 返すこと） で 写像する） を 結果にする
+
 # The position (from 1) of the column named 列 in the table.
 表定義 で 文字列 を 列位置にする は 数
 t で 列 を 列位置にする とは
