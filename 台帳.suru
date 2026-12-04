@@ -523,6 +523,26 @@ db から 移行版取得する とは 入出力手順
     並び の 成功 ならば 並び を db に 未適用移行する
     e の 失敗 ならば e を 失敗する
 
+# The steps that bring the database up to the table definition t: `表作成手順` when the table is not there, otherwise `列追加手順` (default `DB無`) for each column of t that the table does not have.
+# Columns that the table has but t does not are left as they are (dropping loses data, so write `列削除手順` yourself). Put the steps of several tables together with `+`, look at them with `移行文群にする`, and apply them as a `移行` with `表移行する`.
+表定義 を DB接続 で 差分手順取得する は 移行手順 の リスト を 返す 入出力動作
+t を db で 差分手順取得する とは 入出力手順
+  今群 とは t を db で 既存列名群取得した 結果
+  列群 とは t の 表列群
+  足す群 とは 列群 から （c を 受け取って （今群 が （c の 列名） を 含有である） = 偽 を 返すこと） で 選別する
+  もし 今群 = 空 ならば （（（t の 表名） と 列群 の 表作成手順） だけ） を 結果にする
+  そうでなければ （足す群 を （c を 受け取って （t の 表名） と c と DB無 の 列追加手順 を 返すこと） で 写像する） を 結果にする
+
+# The names of the columns that the table of t has in the database (empty when the table is not there).
+表定義 を DB接続 で 既存列名群取得する は 文字列 の リスト を 返す 入出力動作
+t を db で 既存列名群取得する とは 入出力手順
+  名 とは db の DB方言値 の DB方言名
+  文 とは もし 名 = 「SQLite」 ならば 「SELECT name FROM pragma_table_info(?)」
+    そうでなければ もし 名 = 「MySQL」 ならば 「SELECT column_name FROM information_schema.columns WHERE table_name = ? AND table_schema = DATABASE()」
+    そうでなければ 「SELECT column_name FROM information_schema.columns WHERE table_name = ? AND table_schema = current_schema()」
+  行群 とは db に 文 を （（t の 表名 の DB文字列） を 空 に 挿入する） で DB差込問合した 結果
+  （行群 を （行 を 受け取って 行 の 先頭 を DB文字列取出する を 返すこと） で 写像する） を 結果にする
+
 移行 の リスト を DB接続 に 未適用移行する は 数 を 返す 入出力動作
 並び を db に 未適用移行する とは 入出力手順
   済群 とは db から 適用済版取得した 結果
@@ -670,4 +690,4 @@ xs を 導一覧式にする とは もし xs の 長さ = 1 ならば 「（」
   導包名にする と 導取出名にする と 導包式にする と 導取出式にする と
   導列式にする と 導一覧式にする と 導表文にする と
   既定値文にする と 既定値字句にする と 文字列字句にする と 主鍵列である と 主鍵追加手順である と 移行群検査する と
-  移行記録表作成文にする と 適用済版取得する と 未適用移行する と 一移行実行する と 列位置にする は 非公開とする
+  移行記録表作成文にする と 適用済版取得する と 未適用移行する と 一移行実行する と 列位置にする と 既存列名群取得する は 非公開とする

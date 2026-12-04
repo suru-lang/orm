@@ -145,6 +145,7 @@ The steps are `表作成手順` (CREATE TABLE IF NOT EXISTS), `列追加手順` 
 19. **Children of many parents at once (avoiding N+1).** `子表 から 「利用者番号」 で 番号群 を db に 表関連一括取得する` gives, with one query (`WHERE 利用者番号 IN (...)`), a list of children for each number in `番号群`: the lists are in the order of `番号群`, each in primary key order, and a parent with no children gets `空`. Calling `表関連取得する` once per parent runs one query per parent (the N+1 problem); this runs one. An empty `番号群` gives `空` without matching any row.
 20. **Table names in 台帳生成.** A line of a `.台帳` file can end with `で 表名 は 名前` to give the table a name different from the record's (the record stays `品目` and the table definition `品目表`; `表 の 参照` to it still uses the record's name). Without it, the table name is the record's name, as before. The name is one word, written as it is (no 「」).
 21. **Many to many through a join table.** Make the join table as an ordinary table with two `参照列` (in 台帳生成: `受講 とは 番号 は 主鍵 と 受講者番号 は 利用者 の 参照 と 受講講座番号 は 講座 の 参照 の 台帳組`) and link two records by saving a row of it. `「受講」 と 「受講者番号」 と 「受講講座番号」 の 中間経路` is the path from a 利用者 to the 講座; `講座表 から 経路 で 番号 を db に 表多対多取得する` gives the 講座 linked to the 利用者 with that number, in primary key order, with one query (`WHERE 番号 IN (SELECT 受講講座番号 FROM 受講 WHERE 受講者番号 = ?)`). Swap the two columns of the path for the other direction. Unlink by deleting the row (`表条件削除する`).
+22. **Steps from the difference.** `品目表 を db で 差分手順取得する` compares the table definition with the database and gives the steps that bring the database up to it: `表作成手順` when the table is not there, otherwise a `列追加手順` (default `DB無`) for each column the table lacks, and `空` when nothing is missing. It reads the columns from `pragma_table_info` in SQLite and `information_schema.columns` in PostgreSQL and MySQL. Columns the table has but the definition does not are left alone, because dropping loses data; write `列削除手順` yourself. Put the steps of several tables together with `+`, check them with `移行文群にする`, and apply them as a `移行` with `表移行する`, so the change is recorded with a version.
 
 ## API documentation
 
@@ -170,7 +171,7 @@ kumu 点検
 ## Future work
 
 - Fetching the children together with the parents in one query (JOIN)
-- Migrations: making the steps from the difference between a table definition and the database, and steps to undo a migration
+- Migrations: steps to undo a migration, and dropping or changing columns from the difference
 - In 【表】: references (`参照列`) and `小数` columns
 
 ## License
